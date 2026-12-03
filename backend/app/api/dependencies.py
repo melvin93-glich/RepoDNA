@@ -1,0 +1,55 @@
+from threading import BoundedSemaphore
+
+from fastapi import Depends, Request
+
+from app.core.config import Settings
+from app.services.cloner import ClonerProtocol, RepositoryCloner
+from app.services.git_history import GitHistoryAnalyzer
+from app.services.metrics_engine import MetricsEngine
+from app.services.orchestrator import AnalysisOrchestrator
+from app.services.scanner import RepositoryScanner
+from app.storage.base import RepositoryStore
+
+
+def get_settings_dep(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+def get_store(request: Request) -> RepositoryStore:
+    return request.app.state.store
+
+
+def get_cloner(settings: Settings = Depends(get_settings_dep)) -> ClonerProtocol:
+    return RepositoryCloner(
+        timeout_seconds=settings.CLONE_TIMEOUT_SECONDS,
+        max_repo_size_mb=settings.MAX_REPO_SIZE_MB,
+    )
+
+
+def get_semaphore(request: Request) -> BoundedSemaphore:
+    return request.app.state.analysis_semaphore
+
+
+def get_orchestrator(
+    settings: Settings = Depends(get_settings_dep),
+    store: RepositoryStore = Depends(get_store),
+    cloner: ClonerProtocol = Depends(get_cloner),
+) -> AnalysisOrchestrator:
+    scanner = RepositoryScanner(
+        ignore_dirs=settings.IGNORE_DIRS,
+        max_files=settings.MAX_FILES,
+        max_file_size_bytes=settings.MAX_FILE_SIZE_BYTES,
+    )
+    history_analyzer = GitHistoryAnalyzer(
+        max_commits=settings.MAX_COMMITS,
+        recent_churn_days=settings.RECENT_CHURN_DAYS,
+    )
+    metrics_engine = MetricsEngine()
+    return AnalysisOrchestrator(
+        cloner=cloner,
+        scanner=scanner,
+        history_analyzer=history_analyzer,
+        metrics_engine=metrics_engine,
+        store=store,
+        settings=settings,
+    )
