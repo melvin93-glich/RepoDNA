@@ -7,6 +7,8 @@ from app.core.config import Settings
 from app.core.errors import AnalysisFailed, RepoDNAError
 from app.schemas.analysis import AnalysisResult
 from app.services.cloner import ClonerProtocol
+from app.services.code_intelligence.engine import CodeIntelligenceEngine
+from app.services.dependency.analyzer import DependencyAnalyzer
 from app.services.git_history import GitHistoryAnalyzer, _unavailable_history
 from app.services.metrics_engine import MetricsEngine
 from app.services.scanner import RepositoryScanner
@@ -28,6 +30,8 @@ class AnalysisOrchestrator:
         metrics_engine: MetricsEngine,
         store: RepositoryStore,
         settings: Settings,
+        code_engine: CodeIntelligenceEngine | None = None,
+        dependency_analyzer: DependencyAnalyzer | None = None,
     ) -> None:
         self._cloner = cloner
         self._scanner = scanner
@@ -35,6 +39,8 @@ class AnalysisOrchestrator:
         self._metrics_engine = metrics_engine
         self._store = store
         self._settings = settings
+        self._code_engine = code_engine
+        self._dependency_analyzer = dependency_analyzer
 
     def analyze(self, raw_url: str) -> AnalysisResult:
         parsed = validate_github_url(raw_url)
@@ -70,6 +76,37 @@ class AnalysisOrchestrator:
             metrics = self._metrics_engine.compute(scan_result, history)
             timings_ms["metrics"] = int((time.perf_counter() - t3) * 1000)
 
+            code_analysis = None
+            dependency_analysis = None
+            code_status = "disabled"
+            dep_status = "disabled"
+
+            if self._settings.CODE_ANALYSIS_ENABLED and self._code_engine is not None:
+                t4 = time.perf_counter()
+                try:
+                    code_analysis = self._code_engine.analyze(repo_dest, scan_result.files)
+                    code_status = "completed"
+                    warnings.extend(code_analysis.summary.warnings)
+                except Exception:
+                    logger.exception("Code intelligence failed for %s", parsed.canonical_url)
+                    code_status = "failed"
+                    warnings.append("Code intelligence analysis failed; Day 1 results returned.")
+                timings_ms["code_analysis"] = int((time.perf_counter() - t4) * 1000)
+
+                if code_analysis is not None and self._dependency_analyzer is not None:
+                    t5 = time.perf_counter()
+                    try:
+                        dependency_analysis = self._dependency_analyzer.analyze(
+                            code_analysis, root=repo_dest
+                        )
+                        dep_status = "completed"
+                        warnings.extend(dependency_analysis.summary.warnings)
+                    except Exception:
+                        logger.exception("Dependency analysis failed for %s", parsed.canonical_url)
+                        dep_status = "failed"
+                        warnings.append("Dependency analysis failed; partial results returned.")
+                    timings_ms["dependency_analysis"] = int((time.perf_counter() - t5) * 1000)
+
             result = AnalysisResult(
                 repository_id=repo_id,
                 owner=parsed.owner,
@@ -81,6 +118,10 @@ class AnalysisOrchestrator:
                 metrics=metrics,
                 warnings=warnings,
                 timings_ms=timings_ms,
+                code_analysis=code_analysis,
+                dependency_analysis=dependency_analysis,
+                code_analysis_status=code_status,
+                dependency_status=dep_status,
             )
             self._store.save(result)
             return result

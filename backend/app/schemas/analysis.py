@@ -1,5 +1,8 @@
 from pydantic import BaseModel
 
+from app.schemas.code import CodeAnalysis
+from app.schemas.dependencies import DependencyAnalysis
+
 
 class AnalyzeRequest(BaseModel):
     url: str
@@ -123,6 +126,10 @@ class AnalysisResult(BaseModel):
     metrics: RepositoryMetrics
     warnings: list[str]
     timings_ms: dict[str, int]
+    code_analysis: CodeAnalysis | None = None
+    dependency_analysis: DependencyAnalysis | None = None
+    code_analysis_status: str = "disabled"
+    dependency_status: str = "disabled"
 
 
 class AnalyzeResponse(BaseModel):
@@ -134,6 +141,11 @@ class AnalyzeResponse(BaseModel):
     analyzed_at: str
     summary: MetricsTotals
     warnings: list[str]
+    code_analysis_status: str = "disabled"
+    dependency_status: str = "disabled"
+    total_functions: int = 0
+    total_classes: int = 0
+    internal_dependency_edges: int = 0
 
 
 class RepositoryDetailResponse(BaseModel):
@@ -145,6 +157,11 @@ class RepositoryDetailResponse(BaseModel):
     summary: MetricsTotals
     warnings: list[str]
     history_available: bool
+    code_analysis_status: str = "disabled"
+    dependency_status: str = "disabled"
+    total_functions: int = 0
+    total_classes: int = 0
+    internal_dependency_edges: int = 0
 
 
 class FilesResponse(BaseModel):

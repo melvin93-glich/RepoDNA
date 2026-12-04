@@ -97,6 +97,8 @@ class RepositoryCloner:
             "-c",
             "core.symlinks=false",
         ]
+        if os.name == "nt":
+            multi_options.extend(["-c", "http.sslBackend=openssl"])
 
         clone_kwargs: dict = {
             "url": parsed.canonical_url,

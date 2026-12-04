@@ -57,3 +57,25 @@ class ServerBusy(RepoDNAError):
 class AnalysisFailed(RepoDNAError):
     def __init__(self, message: str = "Repository analysis failed due to an internal error.") -> None:
         super().__init__(code="ANALYSIS_FAILED", message=message, http_status=500)
+
+
+class InvalidPath(RepoDNAError):
+    def __init__(self, message: str = "Invalid relative file path.") -> None:
+        super().__init__(code="INVALID_PATH", message=message, http_status=400)
+
+
+class FileNotFoundInAnalysis(RepoDNAError):
+    def __init__(self, message: str = "File not found in this repository analysis.") -> None:
+        super().__init__(code="FILE_NOT_FOUND", message=message, http_status=404)
+
+
+class CodeAnalysisUnavailable(RepoDNAError):
+    def __init__(self, message: str = "Code analysis is unavailable for this repository.") -> None:
+        super().__init__(code="CODE_ANALYSIS_UNAVAILABLE", message=message, http_status=409)
+
+
+class DependencyAnalysisUnavailable(RepoDNAError):
+    def __init__(
+        self, message: str = "Dependency analysis is unavailable for this repository."
+    ) -> None:
+        super().__init__(code="DEPENDENCY_ANALYSIS_UNAVAILABLE", message=message, http_status=409)

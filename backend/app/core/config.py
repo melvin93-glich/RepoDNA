@@ -49,6 +49,14 @@ class Settings(BaseSettings):
     MAX_STORED_ANALYSES: int = 50
     LOG_LEVEL: str = "INFO"
 
+    # Day 2: Code Intelligence & Dependency Analysis
+    CODE_ANALYSIS_ENABLED: bool = True
+    MAX_PARSE_FILE_BYTES: int = 500_000
+    MAX_PARSED_FILES: int = 5000
+    GRAPH_DEFAULT_MAX_NODES: int = 300
+    GRAPH_MAX_NODES_LIMIT: int = 1000
+    TOP_N_RANKINGS: int = 10
+
     @field_validator("IGNORE_DIRS", mode="before")
     @classmethod
     def parse_ignore_dirs(cls, v: object) -> list[str]:

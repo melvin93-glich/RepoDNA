@@ -3,3 +3,10 @@ uvicorn[standard]
 pydantic>=2.0,<3.0
 pydantic-settings
 GitPython
+tree-sitter
+tree-sitter-python
+tree-sitter-javascript
+tree-sitter-typescript
+tree-sitter-java
+networkx
+scipy
