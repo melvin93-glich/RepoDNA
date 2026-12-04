@@ -4,6 +4,8 @@ from fastapi import Depends, Request
 
 from app.core.config import Settings
 from app.services.cloner import ClonerProtocol, RepositoryCloner
+from app.services.code_intelligence.engine import CodeIntelligenceEngine
+from app.services.dependency.analyzer import DependencyAnalyzer
 from app.services.git_history import GitHistoryAnalyzer
 from app.services.metrics_engine import MetricsEngine
 from app.services.orchestrator import AnalysisOrchestrator
@@ -45,6 +47,12 @@ def get_orchestrator(
         recent_churn_days=settings.RECENT_CHURN_DAYS,
     )
     metrics_engine = MetricsEngine()
+    code_engine = CodeIntelligenceEngine(
+        max_parse_file_bytes=settings.MAX_PARSE_FILE_BYTES,
+        max_parsed_files=settings.MAX_PARSED_FILES,
+        top_n_rankings=settings.TOP_N_RANKINGS,
+    )
+    dependency_analyzer = DependencyAnalyzer(top_n_rankings=settings.TOP_N_RANKINGS)
     return AnalysisOrchestrator(
         cloner=cloner,
         scanner=scanner,
@@ -52,4 +60,6 @@ def get_orchestrator(
         metrics_engine=metrics_engine,
         store=store,
         settings=settings,
+        code_engine=code_engine,
+        dependency_analyzer=dependency_analyzer,
     )

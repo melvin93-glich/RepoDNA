@@ -2,14 +2,18 @@
 
 RepoDNA analyzes public GitHub repositories to extract language composition, line counts, Git commit history, contributor statistics, and code churn metrics.
 
-## Day 1 Capabilities
-- Strict public GitHub URL validation and normalization
-- Safe, non-interactive `git clone` (`--single-branch --no-tags`, full history, hooks & symlinks disabled)
-- File scanning with ignore-directory pruning, binary detection, encoding fallback, and path-traversal protection
-- Language detection (12 languages: Python, Java, JavaScript, TypeScript, C, C++, Go, Rust, HTML, CSS, JSON, YAML) and line counting (total, blank, comment, code)
-- Git history analysis (`git log --numstat`) with contributor counts, file-level churn, recent churn window, and heuristic fix-keyword indicators
-- FastAPI REST API with OpenAPI docs at `/docs`
-- Minimal React + TypeScript + Tailwind CSS UI
+## Day 1 & Day 2 Capabilities
+- **Day 1:** Strict public GitHub URL validation, safe non-interactive `git clone`, file/language/line scanning, `git log --numstat` history & churn analysis, FastAPI REST API, and React + Tailwind UI.
+- **Day 2 (Code Intelligence & Dependency Analysis):**
+  - Tree-sitter AST extraction for **Python**, **JavaScript** (`.js/.jsx/.mjs/.cjs`), **TypeScript** (`.ts/.tsx`), and **Java** (`.java`): functions, methods, constructors, classes/interfaces/enums/records, parameters, line ranges, nesting depth, branch/loop counts, McCabe-style cyclomatic complexity, and imports.
+  - NetworkX directed dependency graph (`A -> B` means `A` imports `B`) with internal/external/unresolved import classification, degree centrality, PageRank, and circular dependency (SCC) detection.
+  - **Code Analysis** (`/repo/:id/code`) and **Dependencies** (`/repo/:id/dependencies`) pages linked from Overview cards and the top tab bar, with `InfoTip` glossary popovers and "How to read this page" panels.
+
+## Understanding the Results
+- **Cyclomatic Complexity:** 1 plus each decision point (`if`, loop, `case`, `catch`, ternary, `and`/`or`/`&&`/`||`/`??`) in the function's own body. Common rule of thumb: 1–10 low, 11–20 moderate, 21+ high (a hint, not a RepoDNA quality verdict).
+- **Nesting Depth:** Deepest stacking of control blocks (`if`, loops, `switch`/`match`, `try`, `with`) inside a function.
+- **Dependency vs Dependent:** If A imports B, B is a **dependency** of A, and A is a **dependent** of B.
+- **PageRank & Degree Centrality:** Graph centrality measures; PageRank scores sum to 1.0 across the graph and highlight foundational files imported by other important files.
 
 ## Stack
 - **Backend:** Python 3.11+, FastAPI, Uvicorn, Pydantic v2, pydantic-settings, GitPython
@@ -78,9 +82,8 @@ All settings are environment-driven via `pydantic-settings` (see `backend/.env.e
 - Contributor emails are surfaced only in top-10 contributor summaries; consider anonymizing in multi-tenant deployments.
 
 ## Known Limitations
+- **Supported AST languages:** Only Python, JavaScript, TypeScript (incl. TSX), and Java are parsed.
+- **Import resolution:** Best-effort; no monorepo workspace aliases, no `tsconfig` `extends`, no webpack/vite/babel aliases, no Python `sys.path` manipulation, Java same-package usage without `import` is not detected, and dynamic/non-literal imports are ignored.
+- **Textual inheritance & no call graph:** Class inheritance is textual (not resolved to project classes) and no call graph is built.
+- **Complexity & functions:** AST-based McCabe-style count may differ slightly from other tools; anonymous inline callbacks are not separate function units.
 - **In-memory storage:** Analysis results are lost on server restart (bounded to `MAX_STORED_ANALYSES`).
-- **Heuristic line counter:** Comment markers inside string literals are not recognized, Python docstrings are counted as code, and Rust nested block comments are not handled.
-- **`.h` extension:** Mapped to C (ambiguous with C++ headers).
-- **Merge commits:** Carry no `--numstat` by default, so they count as commits but contribute no line changes.
-- **Keyword indicators:** Commit-message matches (`bug`, `fix`, `bugfix`, `hotfix`, `revert`) are heuristic keyword matches, not confirmed bugs.
-- **Synchronous analysis:** `POST /api/repositories/analyze` blocks the worker thread until clone and analysis complete.

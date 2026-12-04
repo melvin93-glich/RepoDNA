@@ -1,8 +1,15 @@
 import type {
   AnalyzeResponse,
   ApiErrorEnvelope,
+  CodeAnalysisResponse,
+  DependencyGraphResponse,
+  DependencySummary,
+  FileCodeAnalysisResponse,
+  FileDependenciesResponse,
+  FileDependentsResponse,
   HistoryResponse,
   MetricsResponse,
+  RepositoryDetailResponse,
 } from '../types/api';
 
 const API_BASE_URL =
@@ -60,5 +67,65 @@ export function fetchMetrics(repositoryId: string): Promise<MetricsResponse> {
 export function fetchHistory(repositoryId: string): Promise<HistoryResponse> {
   return requestJson<HistoryResponse>(
     `/api/repositories/${repositoryId}/history?limit=10&sort_by=total_changes&order=desc`
+  );
+}
+
+export function fetchRepositoryDetail(repositoryId: string): Promise<RepositoryDetailResponse> {
+  return requestJson<RepositoryDetailResponse>(`/api/repositories/${repositoryId}`);
+}
+
+export function fetchCodeAnalysis(
+  repositoryId: string,
+  limit = 500,
+  offset = 0
+): Promise<CodeAnalysisResponse> {
+  return requestJson<CodeAnalysisResponse>(
+    `/api/repositories/${repositoryId}/code?limit=${limit}&offset=${offset}`
+  );
+}
+
+export function fetchFileCodeAnalysis(
+  repositoryId: string,
+  path: string
+): Promise<FileCodeAnalysisResponse> {
+  return requestJson<FileCodeAnalysisResponse>(
+    `/api/repositories/${repositoryId}/code/file?path=${encodeURIComponent(path)}`
+  );
+}
+
+export function fetchDependenciesSummary(repositoryId: string): Promise<DependencySummary> {
+  return requestJson<DependencySummary>(
+    `/api/repositories/${repositoryId}/dependencies/summary`
+  );
+}
+
+export function fetchDependenciesGraph(
+  repositoryId: string,
+  params: { includeIsolated?: boolean; focus?: string | null } = {}
+): Promise<DependencyGraphResponse> {
+  const qs = new URLSearchParams();
+  if (params.includeIsolated) qs.set('include_isolated', 'true');
+  if (params.focus) qs.set('focus', params.focus);
+  const query = qs.toString();
+  return requestJson<DependencyGraphResponse>(
+    `/api/repositories/${repositoryId}/dependencies/graph${query ? `?${query}` : ''}`
+  );
+}
+
+export function fetchFileDependencies(
+  repositoryId: string,
+  path: string
+): Promise<FileDependenciesResponse> {
+  return requestJson<FileDependenciesResponse>(
+    `/api/repositories/${repositoryId}/dependencies/file/dependencies?path=${encodeURIComponent(path)}`
+  );
+}
+
+export function fetchFileDependents(
+  repositoryId: string,
+  path: string
+): Promise<FileDependentsResponse> {
+  return requestJson<FileDependentsResponse>(
+    `/api/repositories/${repositoryId}/dependencies/file/dependents?path=${encodeURIComponent(path)}`
   );
 }

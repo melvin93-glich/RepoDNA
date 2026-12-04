@@ -11,10 +11,12 @@ FastAPI Route (app/api/routes.py)
 AnalysisOrchestrator (app/services/orchestrator.py)
   ├── 1. validate_github_url()      ──▶ ParsedRepoUrl
   ├── 2. RepositoryCloner.clone()   ──▶ <WORKSPACE_DIR>/<uuid>/repo (full history, no --depth)
-  ├── 3. RepositoryScanner.scan()   ──▶ ScanResult (FileMetrics, language breakdown)
-  ├── 4. GitHistoryAnalyzer.analyze() ─▶ RepoHistory (commit/churn/author stats)
-  ├── 5. MetricsEngine.compute()    ──▶ RepositoryMetrics (totals, churn, rankings)
-  ├── 6. InMemoryRepositoryStore.save()
+  ├── 3. RepositoryScanner.scan()         ──▶ ScanResult (FileMetrics, language breakdown)
+  ├── 4. GitHistoryAnalyzer.analyze()       ─▶ RepoHistory (commit/churn/author stats)
+  ├── 5. MetricsEngine.compute()          ──▶ RepositoryMetrics (totals, churn, rankings)
+  ├── 6. CodeIntelligenceEngine.analyze() ──▶ CodeAnalysis (Tree-sitter ASTs, complexity)
+  ├── 7. DependencyAnalyzer.analyze()     ──▶ DependencyAnalysis (NetworkX DiGraph, PageRank)
+  ├── 8. InMemoryRepositoryStore.save()
   └── finally: robust_rmtree(<WORKSPACE_DIR>/<uuid>)
 ```
 
