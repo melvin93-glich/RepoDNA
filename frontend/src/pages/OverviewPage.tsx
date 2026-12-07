@@ -87,8 +87,8 @@ export function OverviewPage() {
         {error && <ErrorBanner message={error} />}
         {analysis && metrics && history && (
           <>
-            {/* Day 2 Summary Cards */}
-            <div className="grid gap-4 md:grid-cols-2">
+            {/* Day 2 & Day 3 Summary Cards */}
+            <div className="grid gap-4 md:grid-cols-3">
               <section className="rounded-lg border border-slate-200 bg-white p-5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -189,6 +189,26 @@ export function OverviewPage() {
                     Dependency analysis status: {analysis.dependency_status}
                   </p>
                 )}
+              </section>
+              <section className="rounded-lg border border-slate-200 bg-white p-5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">Change Impact</h3>
+                    <p className="mt-1 text-xs text-slate-600">
+                      Compare two commits and see which files may be affected.
+                    </p>
+                  </div>
+                  <Link
+                    to={`/repo/${repositoryId}/impact`}
+                    className="shrink-0 text-xs font-medium text-slate-900 underline hover:text-slate-600"
+                  >
+                    Analyze impact →
+                  </Link>
+                </div>
+                <p className="mt-4 text-xs text-slate-500">
+                  Trace direct/indirect dependents, touched functions, and heuristic risk across
+                  commits.
+                </p>
               </section>
             </div>
 

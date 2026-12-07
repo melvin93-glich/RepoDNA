@@ -16,6 +16,11 @@ export function RepoTabBar({ repositoryId }: RepoTabBarProps) {
       to: `${base}/dependencies`,
       active: pathname.startsWith(`${base}/dependencies`),
     },
+    {
+      label: 'Change Impact',
+      to: `${base}/impact`,
+      active: pathname.startsWith(`${base}/impact`),
+    },
   ];
 
   return (

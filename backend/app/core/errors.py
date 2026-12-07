@@ -79,3 +79,35 @@ class DependencyAnalysisUnavailable(RepoDNAError):
         self, message: str = "Dependency analysis is unavailable for this repository."
     ) -> None:
         super().__init__(code="DEPENDENCY_ANALYSIS_UNAVAILABLE", message=message, http_status=409)
+
+
+class InvalidCommit(RepoDNAError):
+    def __init__(self, message: str = "Invalid commit SHA. Expected 7-40 (or 64) hex characters.") -> None:
+        super().__init__(code="INVALID_COMMIT", message=message, http_status=400)
+
+
+class CommitNotFound(RepoDNAError):
+    def __init__(self, message: str = "Commit not found in repository.") -> None:
+        super().__init__(code="COMMIT_NOT_FOUND", message=message, http_status=404)
+
+
+class InsufficientHistory(RepoDNAError):
+    def __init__(
+        self, message: str = "Repository has insufficient commit history (at least 2 commits required)."
+    ) -> None:
+        super().__init__(code="INSUFFICIENT_HISTORY", message=message, http_status=409)
+
+
+class WorkspaceUnavailable(RepoDNAError):
+    def __init__(self, message: str = "Repository workspace could not be acquired.") -> None:
+        super().__init__(code="WORKSPACE_UNAVAILABLE", message=message, http_status=502)
+
+
+class ImpactTimeout(RepoDNAError):
+    def __init__(self, message: str = "Change impact analysis timed out.") -> None:
+        super().__init__(code="IMPACT_TIMEOUT", message=message, http_status=504)
+
+
+class ImpactAnalysisFailed(RepoDNAError):
+    def __init__(self, message: str = "Change impact analysis failed due to an internal error.") -> None:
+        super().__init__(code="IMPACT_ANALYSIS_FAILED", message=message, http_status=500)

@@ -121,6 +121,7 @@ class AnalysisResult(BaseModel):
     repo: str
     url: str
     analyzed_at: str
+    analyzed_commit_sha: str | None = None
     files: list[FileMetrics]
     history: RepoHistory
     metrics: RepositoryMetrics
@@ -139,6 +140,7 @@ class AnalyzeResponse(BaseModel):
     repo: str
     url: str
     analyzed_at: str
+    analyzed_commit_sha: str | None = None
     summary: MetricsTotals
     warnings: list[str]
     code_analysis_status: str = "disabled"
@@ -154,6 +156,7 @@ class RepositoryDetailResponse(BaseModel):
     repo: str
     url: str
     analyzed_at: str
+    analyzed_commit_sha: str | None = None
     summary: MetricsTotals
     warnings: list[str]
     history_available: bool

@@ -3,6 +3,8 @@ import time
 import uuid
 from datetime import datetime, timezone
 
+from git import GitCommandError, InvalidGitRepositoryError, Repo
+
 from app.core.config import Settings
 from app.core.errors import AnalysisFailed, RepoDNAError
 from app.schemas.analysis import AnalysisResult
@@ -32,6 +34,7 @@ class AnalysisOrchestrator:
         settings: Settings,
         code_engine: CodeIntelligenceEngine | None = None,
         dependency_analyzer: DependencyAnalyzer | None = None,
+        workspace_manager: object | None = None,
     ) -> None:
         self._cloner = cloner
         self._scanner = scanner
@@ -41,6 +44,7 @@ class AnalysisOrchestrator:
         self._settings = settings
         self._code_engine = code_engine
         self._dependency_analyzer = dependency_analyzer
+        self._workspace_manager = workspace_manager
 
     def analyze(self, raw_url: str) -> AnalysisResult:
         parsed = validate_github_url(raw_url)
@@ -48,11 +52,18 @@ class AnalysisOrchestrator:
         workspace_root = self._settings.WORKSPACE_DIR / repo_id
         repo_dest = workspace_root / "repo"
         timings_ms: dict[str, int] = {}
+        retained = False
 
         try:
             t0 = time.perf_counter()
             self._cloner.clone(parsed, repo_dest)
             timings_ms["clone"] = int((time.perf_counter() - t0) * 1000)
+
+            analyzed_commit_sha: str | None = None
+            try:
+                analyzed_commit_sha = Repo(repo_dest).head.commit.hexsha
+            except (InvalidGitRepositoryError, GitCommandError, ValueError):
+                analyzed_commit_sha = None
 
             t1 = time.perf_counter()
             scan_result = self._scanner.scan(repo_dest)
@@ -113,6 +124,7 @@ class AnalysisOrchestrator:
                 repo=parsed.repo,
                 url=parsed.canonical_url,
                 analyzed_at=datetime.now(timezone.utc).isoformat(),
+                analyzed_commit_sha=analyzed_commit_sha,
                 files=scan_result.files,
                 history=history,
                 metrics=metrics,
@@ -124,6 +136,13 @@ class AnalysisOrchestrator:
                 dependency_status=dep_status,
             )
             self._store.save(result)
+            if (
+                self._workspace_manager is not None
+                and self._settings.RETAIN_CLONE_SECONDS > 0
+                and self._settings.MAX_RETAINED_CLONES > 0
+            ):
+                self._workspace_manager.retain(repo_id, repo_dest)  # type: ignore[attr-defined]
+                retained = True
             return result
         except RepoDNAError:
             raise
@@ -131,4 +150,5 @@ class AnalysisOrchestrator:
             logger.exception("Unexpected error analyzing %s", parsed.canonical_url)
             raise AnalysisFailed() from exc
         finally:
-            robust_rmtree(workspace_root)
+            if not retained:
+                robust_rmtree(workspace_root)

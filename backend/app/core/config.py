@@ -57,6 +57,19 @@ class Settings(BaseSettings):
     GRAPH_MAX_NODES_LIMIT: int = 1000
     TOP_N_RANKINGS: int = 10
 
+    # Day 3: Change Impact & Risk Intelligence
+    RETAIN_CLONE_SECONDS: int = 900
+    MAX_RETAINED_CLONES: int = 2
+    MAX_SNAPSHOT_CACHE: int = 4
+    COMMITS_PAGE_MAX: int = 200
+    MAX_COMPARE_FILES: int = 2000
+    MAX_DIFF_BYTES: int = 20_000_000
+    IMPACT_DEFAULT_MAX_DEPTH: int = 3
+    IMPACT_MAX_DEPTH_LIMIT: int = 6
+    MAX_AFFECTED_FILES: int = 500
+    MAX_HUNK_FILES: int = 300
+    IMPACT_TIMEOUT_SECONDS: int = 180
+
     @field_validator("IGNORE_DIRS", mode="before")
     @classmethod
     def parse_ignore_dirs(cls, v: object) -> list[str]:

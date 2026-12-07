@@ -89,7 +89,7 @@ def test_workspace(tmp_path: Path) -> Path:
 
 @pytest.fixture()
 def client(sample_git_repo: Path, test_workspace: Path) -> TestClient:
-    settings = Settings(WORKSPACE_DIR=test_workspace)
+    settings = Settings(WORKSPACE_DIR=test_workspace, RETAIN_CLONE_SECONDS=0)
     app = create_app(settings=settings)
     fake_cloner = FakeCloner(sample_git_repo)
     app.dependency_overrides[get_cloner] = lambda: fake_cloner

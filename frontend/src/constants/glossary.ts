@@ -34,6 +34,24 @@ export const GLOSSARY = {
     "Whether RepoDNA could read the file's structure. 'Partial' means the file had syntax errors, so results may be incomplete.",
   resolution_heuristic:
     'RepoDNA resolves imports using file paths and common config. Unusual aliases or generated imports may appear as external or unresolved.',
+  base_target_commit:
+    'Base is the starting commit; Target is the newer (or compared) commit. RepoDNA diffs Base -> Target.',
+  direct_impact:
+    'Files that directly import at least one changed source file (distance 1 in the dependency graph).',
+  indirect_impact:
+    'Files that import a directly affected file through a chain of imports (distance >= 2). Potential impact, not confirmed breakage.',
+  risk_score:
+    'A 0–100 heuristic estimate combining change size, affected dependents, touched function complexity, PageRank importance, and test linkage.',
+  risk_factor:
+    'One measurable input to the risk score, normalized to 0–1 and weighted.',
+  data_completeness:
+    'Fraction of total risk weight (100) whose underlying signals were available for this comparison.',
+  touched_function:
+    'A function whose line range overlaps at least one changed diff hunk in the target commit.',
+  test_linkage:
+    'Whether detected test files directly import a changed source file in the dependency graph. Does not measure runtime coverage.',
+  heuristic:
+    'A rule-of-thumb estimate from static signals; it is not a confirmed bug prediction or test execution result.',
 } as const;
 
 export type GlossaryKey = keyof typeof GLOSSARY;

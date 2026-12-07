@@ -10,6 +10,8 @@ from app.services.git_history import GitHistoryAnalyzer
 from app.services.metrics_engine import MetricsEngine
 from app.services.orchestrator import AnalysisOrchestrator
 from app.services.scanner import RepositoryScanner
+from app.services.snapshot import SnapshotAnalyzer
+from app.services.workspace import RepositoryWorkspaceManager
 from app.storage.base import RepositoryStore
 
 
@@ -32,11 +34,22 @@ def get_semaphore(request: Request) -> BoundedSemaphore:
     return request.app.state.analysis_semaphore
 
 
+def get_workspace_manager(request: Request) -> RepositoryWorkspaceManager:
+    return request.app.state.workspace_manager
+
+
+def get_snapshot_analyzer(request: Request) -> SnapshotAnalyzer:
+    return request.app.state.snapshot_analyzer
+
+
 def get_orchestrator(
     settings: Settings = Depends(get_settings_dep),
     store: RepositoryStore = Depends(get_store),
     cloner: ClonerProtocol = Depends(get_cloner),
+    workspace_manager: RepositoryWorkspaceManager = Depends(get_workspace_manager),
 ) -> AnalysisOrchestrator:
+    # Keep workspace_manager's cloner in sync with DI overrides (e.g. FakeCloner in tests)
+    workspace_manager._cloner = cloner
     scanner = RepositoryScanner(
         ignore_dirs=settings.IGNORE_DIRS,
         max_files=settings.MAX_FILES,
@@ -62,4 +75,5 @@ def get_orchestrator(
         settings=settings,
         code_engine=code_engine,
         dependency_analyzer=dependency_analyzer,
+        workspace_manager=workspace_manager,
     )

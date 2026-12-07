@@ -1,5 +1,6 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { Header } from './components/Header';
+import { ChangeImpactPage } from './pages/ChangeImpactPage';
 import { CodeAnalysisPage } from './pages/CodeAnalysisPage';
 import { DependenciesPage } from './pages/DependenciesPage';
 import { LandingPage } from './pages/LandingPage';
@@ -16,6 +17,7 @@ export function App() {
             <Route path="/repo/:repositoryId" element={<OverviewPage />} />
             <Route path="/repo/:repositoryId/code" element={<CodeAnalysisPage />} />
             <Route path="/repo/:repositoryId/dependencies" element={<DependenciesPage />} />
+            <Route path="/repo/:repositoryId/impact" element={<ChangeImpactPage />} />
           </Routes>
         </main>
       </div>

@@ -1,16 +1,29 @@
+import logging
 import re
+import time
 from threading import BoundedSemaphore
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
+from git import Repo
 
-from app.api.dependencies import get_orchestrator, get_semaphore, get_settings_dep, get_store
+from app.api.dependencies import (
+    get_orchestrator,
+    get_semaphore,
+    get_settings_dep,
+    get_snapshot_analyzer,
+    get_store,
+    get_workspace_manager,
+)
 from app.core.config import Settings
 from app.core.errors import (
     CodeAnalysisUnavailable,
     DependencyAnalysisUnavailable,
     FileNotFoundInAnalysis,
+    ImpactAnalysisFailed,
+    ImpactTimeout,
     InvalidPath,
+    RepoDNAError,
     RepositoryNotFound,
     ServerBusy,
 )
@@ -41,8 +54,30 @@ from app.schemas.dependencies import (
     FileDependentsResponse,
     UnresolvedImportItem,
 )
+from app.schemas.impact import (
+    ChangedFunctionsSection,
+    CommitsResponse,
+    CompareRequest,
+    ComparisonResponse,
+    ImpactCounts,
+    ImpactRequest,
+    ImpactResponse,
+    ImpactSection,
+    LabelsSection,
+    TestGuidanceSection,
+)
+from app.services.git_compare.commits import list_commits
+from app.services.git_compare.diff import compare_commits, get_changed_line_ranges
+from app.services.impact.changed_functions import find_changed_functions
+from app.services.impact.engine import compute_impact
+from app.services.impact.risk import compute_risk
+from app.services.impact.tests_detector import detect_test_guidance
 from app.services.orchestrator import AnalysisOrchestrator
+from app.services.snapshot import SnapshotAnalyzer
+from app.services.workspace import RepositoryWorkspaceManager
 from app.storage.base import RepositoryStore
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api")
 
@@ -96,6 +131,7 @@ def analyze_repository(
         repo=result.repo,
         url=result.url,
         analyzed_at=result.analyzed_at,
+        analyzed_commit_sha=result.analyzed_commit_sha,
         summary=result.metrics.totals,
         warnings=result.warnings,
         code_analysis_status=result.code_analysis_status,
@@ -124,6 +160,7 @@ def get_repository_detail(
         repo=result.repo,
         url=result.url,
         analyzed_at=result.analyzed_at,
+        analyzed_commit_sha=result.analyzed_commit_sha,
         summary=result.metrics.totals,
         warnings=result.warnings,
         history_available=result.history.history_available,
@@ -533,3 +570,259 @@ def get_file_dependents(
     ]
 
     return FileDependentsResponse(path=clean_path, node=node, items=items)
+
+
+@router.get("/repositories/{repository_id}/commits", response_model=CommitsResponse)
+def get_repository_commits(
+    repository_id: str,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    q: str | None = Query(default=None, max_length=100),
+    settings: Settings = Depends(get_settings_dep),
+    store: RepositoryStore = Depends(get_store),
+    workspace_manager: RepositoryWorkspaceManager = Depends(get_workspace_manager),
+) -> CommitsResponse:
+    result = _get_result_or_404(repository_id, store)
+    capped_limit = min(limit, settings.COMMITS_PAGE_MAX)
+    with workspace_manager.acquire(repository_id) as repo_path:
+        repo = Repo(repo_path)
+        items, total = list_commits(repo, limit=capped_limit, offset=offset, q=q)
+    return CommitsResponse(
+        items=items,
+        total=total,
+        limit=capped_limit,
+        offset=offset,
+        has_more=(offset + len(items)) < total,
+        analyzed_commit_sha=result.analyzed_commit_sha,
+    )
+
+
+@router.post("/repositories/{repository_id}/compare", response_model=ComparisonResponse)
+def compare_repository_commits(
+    repository_id: str,
+    payload: CompareRequest,
+    settings: Settings = Depends(get_settings_dep),
+    store: RepositoryStore = Depends(get_store),
+    workspace_manager: RepositoryWorkspaceManager = Depends(get_workspace_manager),
+) -> ComparisonResponse:
+    _get_result_or_404(repository_id, store)
+    with workspace_manager.acquire(repository_id) as repo_path:
+        repo = Repo(repo_path)
+        return compare_commits(
+            repo,
+            base_raw=payload.base,
+            target_raw=payload.target,
+            ignore_dirs=settings.IGNORE_DIRS,
+            max_compare_files=settings.MAX_COMPARE_FILES,
+        )
+
+
+@router.post("/repositories/{repository_id}/impact", response_model=ImpactResponse)
+def analyze_repository_impact(
+    repository_id: str,
+    payload: ImpactRequest,
+    request: Request,
+    settings: Settings = Depends(get_settings_dep),
+    store: RepositoryStore = Depends(get_store),
+    semaphore: BoundedSemaphore = Depends(get_semaphore),
+    workspace_manager: RepositoryWorkspaceManager = Depends(get_workspace_manager),
+    snapshot_analyzer: SnapshotAnalyzer = Depends(get_snapshot_analyzer),
+) -> ImpactResponse:
+    _get_result_or_404(repository_id, store)
+    max_depth = min(payload.max_depth, settings.IMPACT_MAX_DEPTH_LIMIT)
+
+    if not semaphore.acquire(blocking=False):
+        raise ServerBusy()
+    try:
+        t_start = time.perf_counter()
+        timings_ms: dict[str, int] = {}
+
+        def _check_timeout() -> None:
+            if (time.perf_counter() - t_start) > settings.IMPACT_TIMEOUT_SECONDS:
+                raise ImpactTimeout()
+
+        with workspace_manager.acquire(repository_id) as repo_path:
+            repo = Repo(repo_path)
+            t0 = time.perf_counter()
+            comparison = compare_commits(
+                repo,
+                base_raw=payload.base,
+                target_raw=payload.target,
+                ignore_dirs=settings.IGNORE_DIRS,
+                max_compare_files=settings.MAX_COMPARE_FILES,
+            )
+            timings_ms["compare"] = int((time.perf_counter() - t0) * 1000)
+            _check_timeout()
+
+            cache_key = (repository_id, comparison.base.sha, comparison.target.sha, max_depth)
+            with request.app.state.impact_cache_lock:
+                cached = request.app.state.impact_cache.get(cache_key)
+                if cached is not None:
+                    request.app.state.impact_cache.move_to_end(cache_key)
+                    return cached
+
+            warnings = list(comparison.warnings)
+            hunk_paths = [
+                f.path
+                for f in comparison.files
+                if f.category == "source" and f.status in ("added", "modified")
+            ][: settings.MAX_HUNK_FILES]
+            t1 = time.perf_counter()
+            hunks, hunk_warnings = get_changed_line_ranges(
+                repo,
+                comparison.base.sha,
+                comparison.target.sha,
+                hunk_paths,
+                max_diff_bytes=settings.MAX_DIFF_BYTES,
+            )
+            warnings.extend(hunk_warnings)
+            timings_ms["hunks"] = int((time.perf_counter() - t1) * 1000)
+            _check_timeout()
+
+        # Snapshot + Impact + Risk (partial failures keep comparison intact)
+        target_snap = None
+        base_snap = None
+        impact_unavailable_reason: str | None = None
+        t2 = time.perf_counter()
+        try:
+            target_snap = snapshot_analyzer.get_snapshot(repository_id, comparison.target.sha)
+            has_deleted_source = any(
+                f.category == "source" and f.status == "deleted" for f in comparison.files
+            )
+            if has_deleted_source:
+                base_snap = snapshot_analyzer.get_snapshot(repository_id, comparison.base.sha)
+        except Exception as exc:
+            logger.warning("Snapshot build failed for %s: %s", repository_id, exc)
+            impact_unavailable_reason = "Failed to build repository snapshot for dependency analysis."
+            warnings.append(impact_unavailable_reason)
+        timings_ms["snapshot"] = int((time.perf_counter() - t2) * 1000)
+        _check_timeout()
+
+        t3 = time.perf_counter()
+        if target_snap is not None:
+            impact_section, _cycle_seeds = compute_impact(
+                changes=comparison.files,
+                target_snap=target_snap,
+                base_snap=base_snap,
+                max_depth=max_depth,
+                max_affected_files=settings.MAX_AFFECTED_FILES,
+            )
+            changed_fns = find_changed_functions(
+                target_snap.code_analysis,
+                None if hunk_warnings else hunks,
+            )
+            test_guidance, untested_frac, test_count = detect_test_guidance(
+                all_repo_paths=target_snap.file_paths,
+                changes=comparison.files,
+                direct_affected=impact_section.direct,
+                indirect_affected=impact_section.indirect,
+                G_t=target_snap.graph,
+            )
+        else:
+            impact_section = ImpactSection(
+                status="unavailable",
+                reason=impact_unavailable_reason,
+                max_depth=max_depth,
+                counts=ImpactCounts(changed_analyzed=0, direct=0, indirect=0, truncated=False),
+                direct=[],
+                indirect=[],
+                notices=[],
+            )
+            changed_fns = ChangedFunctionsSection(
+                status="unavailable",
+                reason=impact_unavailable_reason,
+                items=[],
+            )
+            test_guidance = TestGuidanceSection(
+                status="unavailable",
+                test_files_detected=0,
+                detection_method="Unavailable because snapshot could not be built.",
+                targets=[],
+                disclaimer="RepoDNA did not execute any tests or measure code coverage.",
+            )
+            untested_frac = None
+            test_count = 0
+        timings_ms["impact"] = int((time.perf_counter() - t3) * 1000)
+
+        # Risk inputs
+        non_ignored = [f for f in comparison.files if f.category != "ignored"]
+        non_ignored_non_bin = [f for f in non_ignored if not f.is_binary]
+        change_lines = (
+            sum(f.additions + f.deletions for f in non_ignored_non_bin)
+            if non_ignored_non_bin
+            else None
+        )
+        files_changed = len(non_ignored) if non_ignored else None
+        direct_cnt = (
+            impact_section.counts.direct if impact_section.status == "ok" else None
+        )
+        indirect_cnt = (
+            impact_section.counts.indirect if impact_section.status == "ok" else None
+        )
+        max_cc = (
+            max((fn.cyclomatic_complexity for fn in changed_fns.items), default=None)
+            if changed_fns.status == "ok" and changed_fns.items
+            else None
+        )
+
+        max_pr_pct: float | None = None
+        graph_node_cnt = 0
+        if target_snap is not None:
+            G_t = target_snap.graph
+            graph_node_cnt = G_t.number_of_nodes()
+            if graph_node_cnt > 0:
+                all_prs = [float(G_t.nodes[n].get("pagerank", 0.0)) for n in G_t.nodes()]
+                changed_in_graph = [
+                    f.path
+                    for f in comparison.files
+                    if f.category == "source" and G_t.has_node(f.path)
+                ]
+                if changed_in_graph:
+                    pcts = [
+                        sum(1 for p in all_prs if p <= float(G_t.nodes[c].get("pagerank", 0.0)))
+                        / graph_node_cnt
+                        for c in changed_in_graph
+                    ]
+                    max_pr_pct = max(pcts)
+
+        risk = compute_risk(
+            change_lines=change_lines,
+            files_changed=files_changed,
+            direct_dependents=direct_cnt,
+            indirect_dependents=indirect_cnt,
+            max_touched_complexity=max_cc,
+            max_pagerank_percentile=max_pr_pct,
+            graph_node_count=graph_node_cnt,
+            untested_fraction=untested_frac,
+            test_files_detected=test_count,
+        )
+
+        resp = ImpactResponse(
+            comparison=comparison,
+            impact=impact_section,
+            changed_functions=changed_fns,
+            risk=risk,
+            test_guidance=test_guidance,
+            labels=LabelsSection(
+                measured=["comparison", "impact", "changed_functions"],
+                estimated=["risk", "test_guidance"],
+            ),
+            warnings=warnings,
+            timings_ms=timings_ms,
+        )
+
+        with request.app.state.impact_cache_lock:
+            cache = request.app.state.impact_cache
+            cache[cache_key] = resp
+            cache.move_to_end(cache_key)
+            while len(cache) > 20:
+                cache.popitem(last=False)
+
+        return resp
+    except RepoDNAError:
+        raise
+    except Exception as exc:
+        logger.exception("Unexpected error during impact analysis for %s", repository_id)
+        raise ImpactAnalysisFailed() from exc
+    finally:
+        semaphore.release()

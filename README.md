@@ -7,7 +7,10 @@ RepoDNA analyzes public GitHub repositories to extract language composition, lin
 - **Day 2 (Code Intelligence & Dependency Analysis):**
   - Tree-sitter AST extraction for **Python**, **JavaScript** (`.js/.jsx/.mjs/.cjs`), **TypeScript** (`.ts/.tsx`), and **Java** (`.java`): functions, methods, constructors, classes/interfaces/enums/records, parameters, line ranges, nesting depth, branch/loop counts, McCabe-style cyclomatic complexity, and imports.
   - NetworkX directed dependency graph (`A -> B` means `A` imports `B`) with internal/external/unresolved import classification, degree centrality, PageRank, and circular dependency (SCC) detection.
-  - **Code Analysis** (`/repo/:id/code`) and **Dependencies** (`/repo/:id/dependencies`) pages linked from Overview cards and the top tab bar, with `InfoTip` glossary popovers and "How to read this page" panels.
+- **Day 3 (Change Impact & Risk Intelligence):**
+  - TTL-bounded, LRU-evicted workspace retention (`RETAIN_CLONE_SECONDS`, `MAX_RETAINED_CLONES`) and detached-worktree snapshot rebuilding for historical commits.
+  - Commit listing (`GET /commits`), commit comparison (`POST /compare`), and reverse-BFS dependency impact + touched functions + heuristic risk & test-linkage guidance (`POST /impact`).
+  - **Change Impact** page (`/repo/:id/impact`) with two-phase loading, measured vs estimated labels, and `InfoTip` glossary entries.
 
 ## Understanding the Results
 - **Cyclomatic Complexity:** 1 plus each decision point (`if`, loop, `case`, `catch`, ternary, `and`/`or`/`&&`/`||`/`??`) in the function's own body. Common rule of thumb: 1–10 low, 11–20 moderate, 21+ high (a hint, not a RepoDNA quality verdict).

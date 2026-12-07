@@ -80,7 +80,7 @@ def test_unknown_repository_id_returns_404(client: TestClient) -> None:
 def test_inaccessible_repo_returns_404_and_cleans_workspace(
     sample_git_repo: Path, test_workspace: Path
 ) -> None:
-    settings = Settings(WORKSPACE_DIR=test_workspace)
+    settings = Settings(WORKSPACE_DIR=test_workspace, RETAIN_CLONE_SECONDS=0)
     app = create_app(settings=settings)
     app.dependency_overrides[get_cloner] = lambda: FakeCloner(
         sample_git_repo, error=RepositoryInaccessible()
